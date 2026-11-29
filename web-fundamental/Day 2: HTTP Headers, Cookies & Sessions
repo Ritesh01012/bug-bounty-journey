@@ -1,0 +1,200 @@
+# Day 2: HTTP Headers, Cookies & Sessions
+
+**Date:** DD-MM-YYYY
+**Category:** Web Fundamentals
+**Status:** Theory completed | Practical: pending (update after completion) | Assessment: 5/10
+
+---
+
+## 1. Learning Objectives
+
+- Understand request headers and response headers
+- Understand what cookies are and how browsers handle them
+- Understand the difference between cookies and sessions
+- Learn the cookie flags: `HttpOnly`, `Secure`, `SameSite`
+- Understand the session lifecycle: login, use, logout, invalidation
+- Understand why session handling matters in security testing
+
+---
+
+## 2. Concepts
+
+### 2.1 HTTP Headers
+
+Headers are key-value pairs that carry metadata about a request or response.
+
+**Common request headers**
+
+| Header | Purpose |
+|---|---|
+| `Host` | Which domain the request is for |
+| `User-Agent` | Browser/client information |
+| `Accept` | Content types the client can handle |
+| `Content-Type` | Format of the request body (e.g. `application/json`) |
+| `Cookie` | Cookies sent from browser to server |
+| `Authorization` | Credentials or token for authentication |
+| `Origin` / `Referer` | Where the request came from |
+
+**Common response headers**
+
+| Header | Purpose |
+|---|---|
+| `Content-Type` | Format of the response body |
+| `Set-Cookie` | Server tells the browser to store a cookie |
+| `Cache-Control` | Caching rules |
+| `Location` | Redirect target (used with 3xx codes) |
+| `Server` | Server software information |
+
+### 2.2 Cookies
+
+A cookie is a small piece of data the server asks the browser to store. The browser automatically sends it back with later requests to the same site.
+
+```http
+HTTP/1.1 200 OK
+Set-Cookie: session_id=EXAMPLE_VALUE; HttpOnly; Secure; SameSite=Lax; Path=/
+```
+
+```http
+GET /dashboard HTTP/1.1
+Host: example.com
+Cookie: session_id=EXAMPLE_VALUE
+```
+
+### 2.3 Cookie Flags
+
+| Flag | What it does | Why it matters |
+|---|---|---|
+| `HttpOnly` | JavaScript cannot read the cookie (`document.cookie`) | Reduces the impact of XSS on session theft |
+| `Secure` | Cookie is sent only over HTTPS | Prevents the cookie travelling over plain HTTP, where it could be intercepted |
+| `SameSite` | Controls whether the cookie is sent on cross-site requests (`Strict`, `Lax`, `None`) | Helps reduce CSRF risk |
+
+Other attributes: `Domain`, `Path`, `Expires` / `Max-Age`.
+
+### 2.4 Cookie vs Session
+
+- **Cookie** = storage on the **client (browser)**. It is only a container.
+- **Session** = state stored on the **server** about a logged-in user.
+- Usually the cookie holds only a **session ID**, and the server looks up the session data using that ID.
+
+```
+Login (username + password)
+        |
+        v
+Server creates session  ->  Set-Cookie: session_id=...
+        |
+        v
+Browser sends Cookie on every request
+        |
+        v
+Server maps session_id -> user, then serves user data
+```
+
+### 2.5 Session Lifecycle and Invalidation
+
+- **Creation:** after successful login
+- **Usage:** session ID is sent with each request
+- **Expiration:** session should expire after inactivity or a maximum time
+- **Logout:** the server must **invalidate the session on the server side**. Just deleting the cookie in the browser is not enough, because if the old session ID still works, it is a weakness.
+
+### 2.6 Session Hijacking (concept only)
+
+If someone obtains a valid session ID, the server may treat them as the real user. Common reasons a session ID can be exposed:
+
+- Missing `HttpOnly` combined with an XSS vulnerability
+- Missing `Secure`, so the cookie is sent over HTTP
+- Sessions that never expire or stay valid after logout
+
+---
+
+## 3. Bug Bounty Relevance
+
+- Missing/weak cookie flags are common low-severity findings, but impact depends on context. A flag alone is not always a bug.
+- **Session not invalidated after logout** is a valid session-management issue.
+- Long-lived sessions can increase risk.
+- Understanding sessions is the base for: Authentication (Week 3), Access Control/IDOR (Week 4), XSS (Week 5), CSRF.
+
+---
+
+## 4. Practical Observations
+
+**Lab/site used:** <Juice Shop local / PortSwigger lab name>
+**Date performed:** <28-11-26>
+**Browser:** <Chrome / Firefox>
+
+- [x] Opened DevTools > Network and found a request with a `Cookie` header
+- [x] Found a response with a `Set-Cookie` header
+- [x] Checked DevTools > Application > Cookies
+- [x] Identified which cookies have `HttpOnly`, `Secure`, `SameSite`
+- [x] Logged out and observed what happened to the cookie
+
+### Cookies observed
+
+| Cookie name | HttpOnly | Secure | SameSite | Expiry | Visible in document.cookie? |
+|---|---|---|---|---|---|
+| <name> | <Yes/No> | <Yes/No> | <Lax/Strict/None/Not set> | <Session / date> | <Yes/No> |
+
+### Observations
+
+1. **Login:** After login, the server responded with `Set-Cookie` for <cookie name>. Status code was <code>.
+2. **Cookie sent automatically:** Later requests to <endpoint> included the `Cookie` header without any manual action.
+3. **document.cookie test:** <Which cookies were visible/hidden, and what that suggests about HttpOnly>.
+4. **Logout behavior:** After logout, the cookie <was deleted / was replaced / stayed the same>.
+5. **After logout refresh:** <Redirected to login / still showed account page>.
+
+### Conclusion
+
+<1-2 lines in your own words. Example: "I observed that the session cookie was set after login and sent automatically. I could / could not read it via JavaScript because...">
+
+### Limitations
+
+- I did not test whether the old session ID remains valid on the server after logout (this needs Burp Suite, planned for Week 2).
+- Findings are from a training lab and do not represent a real vulnerability.
+**Observations:** 
+
+---
+
+## 5. Self-Assessment
+
+| Item | Result |
+|---|---|
+| Score | 5/10 |
+| Decision | Moved forward with unresolved weak areas |
+
+**Weak areas (to reinforce):**
+- Purpose of the `Secure` flag
+- Cookie vs session distinction
+- Session invalidation after logout
+- Session hijacking concepts
+- What evidence to include in a vulnerability report
+
+---
+
+## 6. Revision Notes (weak areas)
+
+- **Secure flag:** protects the cookie from being sent over unencrypted HTTP.
+- **HttpOnly:** protects the cookie from being read by JavaScript. This is different from `Secure`.
+- **Cookie vs session:** cookie is on the client, session is on the server.
+- **Logout:** server must kill the session, not just clear the browser cookie.
+- **Report evidence:** steps to reproduce, relevant request/response (with tokens redacted), expected vs actual behavior, and impact.
+
+---
+
+## 7. Key Takeaways
+
+1. Headers carry metadata that controls how requests and responses behave.
+2. Cookies are client-side storage; sessions are server-side state.
+3. `HttpOnly`, `Secure` and `SameSite` each solve a different problem.
+4. Proper logout means server-side session invalidation.
+5. A missing flag is a finding only when you can explain the realistic impact.
+
+---
+
+## 8. Security Note
+
+No passwords, cookies, tokens or private data are stored in this repository. All values above are placeholders.
+
+---
+
+## 9. Next Topic
+
+**Day 3:** Browser Fundamentals, JavaScript, APIs & JSON
