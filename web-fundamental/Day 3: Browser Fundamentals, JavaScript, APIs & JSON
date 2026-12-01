@@ -1,0 +1,241 @@
+# Day 3: Browser Fundamentals, JavaScript, APIs & JSON
+
+**Date:** [FILL: DD-MM-YYYY]
+**Category:** Web Fundamentals
+**Status:** Theory completed | Practical: completed | Assessment: provisional, revision in progress
+
+---
+
+## 1. Learning Objectives
+
+- Understand what a browser loads when a web page opens
+- Understand the roles of HTML, CSS and JavaScript
+- Understand what an API is and why frontends use it
+- Read and understand basic JSON
+- Identify API requests using DevTools > Network > Fetch/XHR
+- Understand why frontend checks are not real security
+
+---
+
+## 2. Concepts
+
+### 2.1 How a Browser Loads a Page
+
+1. The user enters a URL.
+2. The browser requests the HTML document.
+3. While reading the HTML, the browser finds references to other resources and requests them separately.
+
+| Resource | Example | Purpose |
+|---|---|---|
+| CSS | `<link rel="stylesheet" href="style.css">` | Styling and layout |
+| JavaScript | `<script src="app.js"></script>` | Page behavior and logic |
+| Images | `<img src="logo.png">` | Visual content |
+| Fonts | Web font files | Typography |
+| API calls (Fetch/XHR) | Requests made by JavaScript | Dynamic data, usually JSON |
+
+**Note:** A normal link (`<a href="...">`) is only a reference and is not fetched until the user clicks it. It is different from `<link rel="stylesheet">`, which loads CSS automatically.
+
+### 2.2 HTML, CSS, JavaScript
+
+- **HTML:** structure and content
+- **CSS:** appearance
+- **JavaScript:** behavior and interaction
+
+### 2.3 JavaScript Basics
+
+```javascript
+let role = "user";
+
+function check(r) {
+  if (r === "admin") {
+    return "Admin panel dikhao";
+  } else {
+    return "Normal page dikhao";
+  }
+}
+
+console.log(check(role));
+```
+
+- `let` declares a variable
+- `function` groups reusable logic
+- `if / else` makes decisions
+
+### 2.4 APIs
+
+An API (Application Programming Interface) is a messenger between the frontend and the backend.
+
+| Restaurant | Web application |
+|---|---|
+| Customer | Frontend (browser) |
+| Waiter | API |
+| Kitchen | Backend + database |
+
+The frontend does not talk to the database directly. It sends a request to the API, the backend fetches the data, and the response usually comes back as JSON.
+
+### 2.5 JSON
+
+```json
+{
+  "id": 101,
+  "name": "Example User",
+  "role": "user",
+  "active": true,
+  "orders": [1, 2, 3]
+}
+```
+
+Data is stored as key-value pairs. Value types: string, number, boolean, array, object, null.
+
+### 2.6 Example API Request and Response
+
+```http
+GET /api/profile HTTP/1.1
+Host: example.com
+Accept: application/json
+Cookie: session_id=EXAMPLE_VALUE
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"id":101,"name":"Example User","role":"user"}
+```
+
+(All values are placeholders.)
+
+### 2.7 Frontend vs Backend
+
+| | Frontend | Backend |
+|---|---|---|
+| Runs on | User's browser | Server |
+| Controlled by | User (can be inspected and modified) | Application owner |
+| Role | Display and user experience | Authentication, authorization, data handling |
+
+### 2.8 Frontend Checks Are Not Security
+
+```javascript
+if (role === "admin") {
+    showAdminPanel();
+}
+```
+
+- This code runs in the user's browser, so a user can view, modify or bypass it.
+- It only **shows or hides** UI. It does not **enforce** security.
+- The backend must verify on every sensitive request (for example `/api/admin/users`) that the session or token really belongs to an admin, and return `403 Forbidden` otherwise.
+- `"role": "admin"` in JSON is just data. It does not prove that the user is an admin.
+
+> Rule: Frontend = display. Backend = enforce.
+
+---
+
+## 3. Bug Bounty Relevance
+
+- JavaScript files often reveal API endpoints, parameters and application logic.
+- Fetch/XHR traffic shows what the application really sends and receives.
+- Client-side data (JSON, hidden fields, UI state) must be treated as untrusted.
+- Missing backend authorization checks lead to **Broken Access Control**, covered in Week 4 (IDOR, privilege escalation).
+
+---
+
+## 4. Practical Observations
+
+**Lab/site used:** [FILL: lab name] (training lab / local app)
+**Date performed:** [FILL: DD-MM-YYYY]
+**Browser:** [FILL: Chrome / Firefox]
+
+### Steps performed
+
+- [x] Opened DevTools > Network with Preserve log enabled
+- [x] Reloaded the page and observed the requests
+- [x] Tried the CSS, JS, Img, Font and Fetch/XHR filters
+- [x] Found an API request using the Fetch/XHR filter
+- [x] Inspected the URL, method and status code of that request
+- [x] Read the JSON response
+- [x] Ran the JavaScript example in the Console
+
+### Requests observed (approximate)
+
+| Filter | Approx. number of requests |
+|---|---|
+| CSS | 23 |
+| JS | 13 |
+| Img | 10 |
+| Font | 8 |
+| Fetch/XHR | 11 |
+
+### API request analysis
+
+| Item | Observation |
+|---|---|
+| Endpoint | Port 8080 (path not recorded) |
+| Method | GET |
+| Status code | 200 |
+| Response format | JSON |
+
+### JSON structure observed
+
+- Number of keys in one object: approx. 14
+- Value types seen: number
+- Nested objects or arrays: Yes
+
+### JavaScript console test
+
+I ran a simple `if (role === "admin")` example in the Console. When I changed `role` from `"user"` to `"admin"`, the output changed from "Normal page dikhao" to "Admin panel dikhao". This showed that the check runs on the client and depends entirely on a value the user can change.
+
+### Conclusion
+
+From this practical I observed that a single page load triggers many separate requests (CSS, JavaScript, images, fonts and API calls), and that dynamic data is fetched through API calls returning JSON. I also understood that client-side values and checks can be changed by the user, so real authorization must be enforced on the backend.
+
+### Limitations
+
+- Observations are from a training lab and are not real vulnerabilities.
+- Request counts are approximate, and the endpoint path was not recorded.
+- Modifying or replaying requests with Burp Suite has not been practiced yet (planned for Week 2).
+
+---
+
+## 5. Self-Assessment
+
+| Item | Result |
+|---|---|
+| Score | Provisional, approx. 4/10 (before revision) |
+| Decision | Revise before clearing Day 3 |
+
+**Weak areas (to reinforce):**
+- Role of an API as the bridge between frontend and backend
+- Treating client-side JSON data as untrusted
+- Frontend checks vs backend enforcement
+- Carried over from Day 2: `Secure` flag purpose, cookie vs session, session invalidation
+
+---
+
+## 6. Revision Notes
+
+- **API:** a messenger between frontend and backend, like a waiter. It does not fetch data from a search engine.
+- **JSON `"role": "admin"`:** only data. It can be edited on the client side, so it proves nothing.
+- **Who protects the admin panel:** the backend, through server-side authorization checks.
+- **Unsafe frontend-only check:** an attacker can skip the UI and send the API request directly.
+
+---
+
+## 7. Key Takeaways
+
+1. A single page load triggers many separate requests (CSS, JS, images, fonts, API calls).
+2. APIs connect the frontend to backend data, usually through JSON.
+3. Fetch/XHR is the DevTools filter for API traffic.
+4. Anything in the browser is controlled by the user, so it cannot be trusted.
+5. Real security enforcement must happen on the backend.
+
+---
+
+## 8. Security Note
+
+No passwords, cookies, tokens, personal data or confidential target information are stored in this repository. All values above are placeholders or approximate lab observations.
+
+---
+
+## 9. Next Topic
+
+**Day 4:** Same-Origin Policy (SOP), CORS and Browser Security
