@@ -1,0 +1,442 @@
+# Day 4: Same-Origin Policy (SOP) and CORS
+
+**Date:** 04-12-2026  
+**Category:** Web Fundamentals  
+**Learning Track:** Bug Bounty Hunting  
+**Status:** Theory Completed | Practical: To Be Verified | Assessment: 6/10 (Initial)
+
+---
+
+## 1. Learning Objectives
+
+By completing this topic, I aimed to understand:
+
+- What an origin is (scheme + host + port).
+- How the Same-Origin Policy (SOP) protects users.
+- What Cross-Origin Resource Sharing (CORS) is.
+- How CORS relaxes the Same-Origin Policy.
+- How browser preflight (OPTIONS) requests work.
+- How cookies behave in cross-origin requests.
+- Common CORS misconceptions.
+- When a CORS misconfiguration becomes a security vulnerability.
+
+---
+
+## 2. Concepts and Technical Understanding
+
+### 2.1 Understanding Origin
+
+An origin consists of three components:
+
+**Origin = Scheme + Host + Port**
+
+For two URLs to be considered same-origin, all three components must match.
+
+Base URL: `https://shop.com`
+
+| URL | Same Origin? | Reason |
+|---|---|---|
+| `https://shop.com/cart` | Yes | Only the path differs |
+| `http://shop.com` | No | Different scheme |
+| `https://api.shop.com` | No | Different hostname |
+| `https://shop.com:444` | No | Different port |
+
+**Observation:**
+
+I learned that even a small difference in scheme, hostname, or port makes two URLs different origins. The URL path does not affect origin identity.
+
+### 2.2 Same-Origin Policy (SOP)
+
+The Same-Origin Policy is a browser security mechanism that restricts JavaScript running on one origin from reading certain resources and responses belonging to another origin.
+
+**Example Scenario:**
+
+1. A user logs in to `bank.com`.
+2. The browser stores the user's authentication cookie.
+3. The user visits an untrusted website such as `evil.com`.
+4. JavaScript on `evil.com` attempts to request private information from `bank.com`.
+5. SOP prevents the untrusted JavaScript from reading the protected cross-origin response.
+
+**Important Understanding:**
+
+SOP does not universally prevent cross-origin requests or stop cookies from being sent. It restricts cross-origin access, particularly reading responses through browser APIs.
+
+SOP is enforced by browsers, not by tools such as:
+
+- curl
+- Burp Suite
+- Postman
+
+### 2.3 Cross-Origin Resource Sharing (CORS)
+
+CORS stands for Cross-Origin Resource Sharing.
+
+It is a browser-based mechanism that allows a server to specify which external origins can access its responses.
+
+**Example Request:**
+
+```http
+GET /api/profile HTTP/1.1
+Host: api.shop.com
+Origin: https://shop.com
+```
+
+**Example Response:**
+
+```http
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: https://shop.com
+Content-Type: application/json
+```
+
+The server indicates that JavaScript running on `https://shop.com` is allowed to read the response.
+
+**Important Headers:**
+
+| Header | Purpose |
+|---|---|
+| Origin | Identifies the requesting origin |
+| Access-Control-Allow-Origin | Specifies permitted origins |
+| Access-Control-Allow-Methods | Specifies permitted HTTP methods |
+| Access-Control-Allow-Headers | Specifies permitted request headers |
+| Access-Control-Allow-Credentials | Indicates whether credentials can be included |
+| Access-Control-Expose-Headers | Specifies additional response headers available to JavaScript |
+
+**My Understanding:**
+
+SOP is the default browser restriction, while CORS is a controlled mechanism through which the server allows cross-origin response sharing.
+
+CORS does not replace backend authentication or authorization.
+
+### 2.4 Preflight Requests
+
+A preflight request is an HTTP OPTIONS request that browsers send before certain cross-origin requests.
+
+It checks whether the server allows the intended method and headers.
+
+**Example Preflight Request:**
+
+```http
+OPTIONS /api/profile HTTP/1.1
+Host: api.shop.com
+Origin: https://shop.com
+Access-Control-Request-Method: PUT
+Access-Control-Request-Headers: content-type
+```
+
+**Possible Server Response:**
+
+```http
+HTTP/1.1 204 No Content
+Access-Control-Allow-Origin: https://shop.com
+Access-Control-Allow-Methods: GET, POST, PUT
+Access-Control-Allow-Headers: Content-Type
+```
+
+If the preflight succeeds, the browser can proceed with the actual request, subject to the remaining CORS checks.
+
+**Observation:**
+
+I learned that browsers use preflight requests to check permission before sending certain cross-origin requests. Not every cross-origin request requires preflight.
+
+### 2.5 CORS and Cookies
+
+Cross-origin requests involving cookies require appropriate client-side and server-side configuration.
+
+For example, JavaScript can use:
+
+```javascript
+fetch("https://api.shop.com/profile", {
+    credentials: "include"
+});
+```
+
+The server must respond with appropriate headers:
+
+```http
+Access-Control-Allow-Origin: https://shop.com
+Access-Control-Allow-Credentials: true
+```
+
+Important points:
+
+- The frontend must request credentials using `credentials: "include"` for Fetch API.
+- The server must explicitly allow credentials.
+- Wildcard origin `*` cannot be used with credentialed CORS.
+- Cookie attributes such as SameSite and Secure also affect whether cookies are sent.
+
+### 2.6 Common CORS Misconceptions
+
+| Misconception | Reality |
+|---|---|
+| CORS prevents attackers from reaching the server | CORS is enforced by browsers |
+| A CORS error means the request was never sent | The request may have reached the server |
+| CORS provides authentication | Authentication must be implemented on the backend |
+| Wildcard CORS is always vulnerable | Public resources can legitimately use wildcard access |
+| Burp Suite is blocked by SOP | SOP is a browser restriction, not a Burp restriction |
+
+---
+
+## 3. When Does CORS Become a Security Vulnerability?
+
+A CORS misconfiguration becomes dangerous when it allows an untrusted origin to read sensitive information.
+
+Important conditions to investigate:
+
+1. The server trusts an untrusted or attacker-controlled origin.
+2. The server allows credentials where necessary.
+3. The response contains sensitive, user-specific information.
+4. An attacker can demonstrate that their JavaScript can read the protected response in a victim's authenticated browser.
+
+**Example of a Risky Configuration:**
+
+```http
+Access-Control-Allow-Origin: https://evil.com
+Access-Control-Allow-Credentials: true
+```
+
+If this configuration is returned for sensitive authenticated endpoints and the required cookie conditions are satisfied, it may allow an attacker-controlled website to read private information.
+
+**Important Note:**
+
+`Access-Control-Allow-Origin: *` alone is not automatically a vulnerability. The actual impact depends on the data exposed and the application's configuration.
+
+---
+
+## 4. Practical Testing and Observations
+
+**Environment:**
+
+- Browser: Google Chrome
+- Programming Language: Python
+- Testing Method: JavaScript Fetch API
+- Developer Tools: Chrome Console and Network tab
+- Server 1: `http://localhost:8000`
+- Server 2: `http://localhost:8001`
+
+### 4.1 Same-Origin and Different-Origin Variants
+
+| URL | Classification | Reason |
+|---|---|---|
+| `http://localhost:8000/home` | Same | Same origin |
+| `http://localhost:8000/profile` | Same | Path differs |
+| `http://localhost:8000/login` | Same | Path differs |
+| `http://localhost:8000/api` | Same | Path differs |
+| `http://localhost:8001/home` | Different | Port differs |
+| `https://localhost:8000/home` | Different | Scheme differs |
+| `http://127.0.0.1:8000/home` | Different | Host differs |
+| `http://localhost:9000/home` | Different | Port differs |
+
+**Observation:**
+
+Two URLs can point to the same machine but still have different origins because their ports, schemes, or hostnames differ.
+
+### 4.2 Cross-Origin Fetch Test
+
+**Test Objective:** Send a request from port 8000 to port 8001.
+
+Example JavaScript:
+
+```javascript
+fetch("http://localhost:8001")
+    .then(response => response.text())
+    .then(data => console.log(data))
+    .catch(error => console.log(error));
+```
+
+**Expected Observation:**
+
+- The browser attempts to send a cross-origin request.
+- If the server does not return the required CORS permission, JavaScript cannot read the response.
+- Chrome Console displays a CORS-related error.
+- The Network tab can still show the request and its response.
+
+**Learning:** A CORS error does not necessarily mean the server rejected the request.
+
+### 4.3 Network Tab Observation
+
+| Parameter | Expected Observation |
+|---|---|
+| Request URL | localhost:8001 |
+| Request Method | GET |
+| Origin Header | http://localhost:8000 |
+| Access-Control-Allow-Origin | Missing in the no-CORS test |
+| HTTP Status | Depends on server response |
+| Browser Result | JavaScript cannot read the response |
+
+**Learning:**
+
+The Network tab helps identify whether a request was sent, its HTTP status, and whether the server returned the required CORS headers.
+
+### 4.4 Server Terminal Observation
+
+The server running on port 8001 can log incoming requests.
+
+Example:
+
+```text
+127.0.0.1 - - "GET / HTTP/1.1" 200
+```
+
+**Learning:**
+
+A server can receive and process a request even if the browser subsequently blocks JavaScript from reading its response.
+
+### 4.5 Same-Origin Fetch Test
+
+**Test Objective:** Send a request from port 8000 to port 8000.
+
+```javascript
+fetch("http://localhost:8000")
+    .then(response => response.text())
+    .then(data => console.log(data));
+```
+
+**Expected Observation:**
+
+- The request is same-origin.
+- CORS permission is not required.
+- JavaScript can read the response if the server responds successfully.
+
+### 4.6 Comparison
+
+| Feature | Same-Origin | Cross-Origin |
+|---|---|---|
+| Scheme | Same | May differ |
+| Host | Same | May differ |
+| Port | Same | May differ |
+| CORS permission | Not required | Required for applicable cross-origin response access |
+| JavaScript response access | Normally allowed | Depends on CORS |
+| SOP restriction | No cross-origin restriction | Applies |
+
+### 4.7 Practical Conclusion
+
+The planned local experiment demonstrates the difference between same-origin and cross-origin requests.
+
+I learned that:
+
+1. SOP controls cross-origin access in browsers.
+2. CORS provides controlled permission for cross-origin response sharing.
+3. Cross-origin requests can reach a server even when JavaScript cannot read the response.
+4. The Network tab and server logs help distinguish browser restrictions from server-side behavior.
+
+**Practical verification:** The expected results above must be confirmed against actual browser and server output before marking the experiment completed.
+
+---
+
+## 5. Bug Bounty Relevance
+
+Understanding SOP and CORS is important when testing web applications for security weaknesses.
+
+During authorized bug bounty testing, I would investigate:
+
+- Whether the application reflects arbitrary Origin headers.
+- Whether attacker-controlled origins are trusted.
+- Whether untrusted subdomains are allowed.
+- Whether `Access-Control-Allow-Credentials` is enabled.
+- Whether sensitive API endpoints expose user-specific information.
+- Whether cross-origin JavaScript can actually read sensitive responses.
+
+### Important Testing Principle
+
+A CORS header alone is not sufficient evidence of a vulnerability.
+
+A valid security finding should demonstrate:
+
+- An untrusted origin is allowed.
+- Sensitive information is accessible.
+- The browser permits the attacker's JavaScript to read that information.
+- The issue has a clear security impact.
+
+Testing must only be performed on applications where I have authorization.
+
+---
+
+## 6. Self-Assessment
+
+| Question | Initial Score |
+|---|---:|
+| Q1: Origin identification | 1/1 |
+| Q2: What SOP restricts | 0.75/1 |
+| Q3: Meaning of CORS | 0/1 |
+| Q4: CORS and curl | 0.75/1 |
+| Q5: CORS misconfiguration risk | 0.5/1 |
+| **Total** | **3/5 (6/10)** |
+
+**Assessment Result:** Partial Pass.
+
+### Weak Areas Identified
+
+- Difference between SOP and CORS.
+- SOP blocks cross-origin response reading, not all requests.
+- CORS is a browser-enforced response-sharing mechanism.
+- Understanding CORS misconfiguration impact.
+- Difference between browser restrictions and backend security.
+
+---
+
+## 7. Revision Notes
+
+| Concept | What I Learned |
+|---|---|
+| SOP | Restricts cross-origin access to resources and responses |
+| CORS | Allows controlled cross-origin response sharing |
+| Origin | Scheme + Host + Port |
+| Preflight | OPTIONS request used for permission checks |
+| curl | Not restricted by browser SOP/CORS enforcement |
+| Burp Suite | Can inspect and replay HTTP requests independently of browser CORS enforcement |
+| Credentials | Require appropriate frontend and server configuration |
+| Wildcard `*` | Not automatically a vulnerability |
+
+---
+
+## 8. Key Takeaways
+
+1. An origin consists of scheme, host, and port.
+2. SOP is a browser security mechanism.
+3. CORS relaxes certain SOP restrictions through server-provided response headers.
+4. CORS is not authentication or authorization.
+5. Cross-origin requests may reach the server even when their responses are blocked from JavaScript.
+6. Preflight requests use the OPTIONS method.
+7. Credentialed CORS requires careful origin validation.
+8. A valid CORS vulnerability requires proof of sensitive data exposure and security impact.
+
+---
+
+## 9. Security Note
+
+All practical testing is intended for a local environment or authorized security training labs.
+
+No passwords, session cookies, authentication tokens, personal information, or confidential target data are stored in this repository.
+
+---
+
+## 10. Learning Resources
+
+- MDN – [Same-Origin Policy](https://developer.mozilla.org/en-US/docs/Web/Security/Same-origin_policy)
+- MDN – [Cross-Origin Resource Sharing (CORS)](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS)
+- PortSwigger – [Cross-Origin Resource Sharing (CORS)](https://portswigger.net/web-security/cors)
+- OWASP – [Testing for CORS](https://owasp.org/www-project-web-security-testing-guide/)
+
+---
+
+## 11. Next Topic
+
+**Day 5: HTML Forms, Parameters and HTTP Methods**
+
+Planned learning:
+
+- GET vs POST.
+- HTML form submission.
+- URL and body parameters.
+- HTTP methods and their behavior.
+- Request interception using Burp Suite.
+- Identifying and testing user-controlled parameters.
+
+---
+
+**Personal Learning Note:**
+
+Today I learned that browser security mechanisms and server-side security are different things. Understanding SOP and CORS helped me understand how browsers control cross-origin response access and how incorrect CORS configurations can expose sensitive user information.
+
+My next goal is to strengthen practical web application testing using Burp Suite and authorized bug bounty labs.
